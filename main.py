@@ -1,16 +1,23 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+
 import sys
 import os
+import json
+import traceback
 from PyQt5.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, 
     QPushButton, QFileDialog, QLabel, QListWidget, QListWidgetItem, 
     QGroupBox, QFormLayout, QLineEdit, QSlider, QComboBox, QSpinBox,
-    QColorDialog, QCheckBox, QTabWidget, QMessageBox, QFrame
+    QColorDialog, QCheckBox, QTabWidget, QMessageBox, QFrame, QGridLayout
 )
-from PyQt5.QtGui import QPixmap, QImage, QFont, QColor, QPainter, QPen, QBrush
-from PyQt5.QtCore import Qt, QPoint, QRect, QSize
-from PIL import Image, ImageDraw, ImageFont, ImageQt, ImageEnhance
-import json
-import shutil
+from PyQt5.QtGui import QPixmap, QImage, QPainter, QPen, QBrush, QColor, QFont, QIcon
+from PyQt5.QtCore import Qt, QSize, QPoint
+from PIL import Image, ImageDraw, ImageFont
+import random
+
+# 获取系统字体目录
+SYSTEM_FONTS_DIR = os.path.join(os.environ.get('WINDIR', 'C:\Windows'), 'Fonts')
 
 class WatermarkApp(QMainWindow):
     def __init__(self):
@@ -129,7 +136,9 @@ class WatermarkApp(QMainWindow):
         # 图片水印设置
         self.watermark_image_path = ""
         self.watermark_image_size = 100
-        
+        self.watermark_image_opacity = 50  # 0-100
+        self.watermark_image_rotation = 0
+
         # 导出设置
         self.output_folder = ""
         self.export_format = "png"
@@ -201,8 +210,6 @@ class WatermarkApp(QMainWindow):
         self.rotation_spin.setRange(0, 359)
         self.rotation_spin.setValue(0)
         self.rotation_spin.valueChanged.connect(self.onRotationChanged)
-        appearance_layout.addRow("旋转角度:", self.rotation_spin)
-        
         appearance_group.setLayout(appearance_layout)
         layout.addWidget(appearance_group)
         
@@ -271,8 +278,6 @@ class WatermarkApp(QMainWindow):
         self.watermark_image_rotation_spin.setRange(0, 359)
         self.watermark_image_rotation_spin.setValue(0)
         self.watermark_image_rotation_spin.valueChanged.connect(self.onWatermarkImageRotationChanged)
-        settings_layout.addRow("旋转角度:", self.watermark_image_rotation_spin)
-        
         settings_group.setLayout(settings_layout)
         layout.addWidget(settings_group)
         
@@ -441,7 +446,8 @@ class WatermarkApp(QMainWindow):
                     # 创建列表项
                     item = QListWidgetItem(os.path.basename(path))
                     pixmap = QPixmap(path)
-                    item.setIcon(pixmap.scaled(100, 100, Qt.KeepAspectRatio, Qt.SmoothTransformation))
+                    # 将QPixmap转换为QIcon
+                    item.setIcon(QIcon(pixmap.scaled(100, 100, Qt.KeepAspectRatio, Qt.SmoothTransformation)))
                     self.image_list.addItem(item)
         
         # 更新计数
@@ -476,113 +482,302 @@ class WatermarkApp(QMainWindow):
                 self.updatePreview()
     
     def updatePreview(self):
-        if 0 <= self.current_image_index < len(self.image_paths):
-            image_path = self.image_paths[self.current_image_index]
-            
-            try:
-                # 加载图片
-                image = Image.open(image_path)
-                image = image.convert("RGBA")
+        import traceback
+        try:
+            if 0 <= self.current_image_index < len(self.image_paths):
+                image_path = self.image_paths[self.current_image_index]
+                print(f"更新预览: {image_path}")
                 
-                # 创建预览图像副本
-                preview_image = image.copy()
-                
-                # 获取预览窗口大小
-                preview_width = self.preview_label.width()
-                preview_height = self.preview_label.height()
-                
-                # 计算缩放比例
-                img_width, img_height = preview_image.size
-                scale = min(preview_width / img_width, preview_height / img_height, 1.0)
-                new_width = int(img_width * scale)
-                new_height = int(img_height * scale)
-                
-                # 应用水印
-                if self.tabs.currentIndex() == 0:  # 文本水印
-                    self.applyTextWatermark(preview_image)
-                elif self.tabs.currentIndex() == 1 and self.watermark_image_path:  # 图片水印
-                    self.applyImageWatermark(preview_image)
-                
-                # 缩放图像以适应预览窗口
-                preview_image = preview_image.resize((new_width, new_height), Image.Resampling.LANCZOS)
-                
-                # 转换为QPixmap显示
-                qt_image = ImageQt.ImageQt(preview_image)
-                pixmap = QPixmap.fromImage(qt_image)
-                self.preview_label.setPixmap(pixmap.scaled(preview_width, preview_height, Qt.KeepAspectRatio, Qt.SmoothTransformation))
-                
-            except Exception as e:
-                self.preview_label.setText(f"无法加载图片: {str(e)}")
+                try:
+                    # 加载图片
+                    image = Image.open(image_path)
+                    image = image.convert("RGBA")
+                    print(f"成功加载图片: {image_path}, 尺寸: {image.size}")
+                    
+                    # 创建预览图像副本
+                    preview_image = image.copy()
+                    
+                    # 获取预览窗口大小
+                    preview_width = self.preview_label.width()
+                    preview_height = self.preview_label.height()
+                    print(f"预览窗口大小: {preview_width}x{preview_height}")
+                    
+                    # 计算缩放比例
+                    img_width, img_height = preview_image.size
+                    scale = min(preview_width / img_width, preview_height / img_height, 1.0)
+                    new_width = int(img_width * scale)
+                    new_height = int(img_height * scale)
+                    print(f"计算缩放比例: {scale}, 新尺寸: {new_width}x{new_height}")
+                    
+                    # 应用水印
+                    if self.tabs.currentIndex() == 0:  # 文本水印
+                        print("应用文本水印")
+                        self.applyTextWatermark(preview_image)
+                    elif self.tabs.currentIndex() == 1 and self.watermark_image_path:
+                        print(f"应用图片水印: {self.watermark_image_path}")
+                        self.applyImageWatermark(preview_image)
+                    
+                    # 缩放图像以适应预览窗口
+                    preview_image = preview_image.resize((new_width, new_height), Image.Resampling.LANCZOS)
+                    print(f"缩放预览图像完成")
+                    
+                    # 转换为QPixmap显示 - 不使用PIL.ImageQt，而是直接使用PyQt5加载
+                    try:
+                        print("开始转换图片到Qt格式...")
+                        # 创建一个临时文件保存预览图像
+                        import tempfile
+                        import os
+                        with tempfile.NamedTemporaryFile(suffix='.png', delete=False) as temp_file:
+                            temp_path = temp_file.name
+                            preview_image.save(temp_path, format='PNG')
+                            print(f"保存临时预览图片: {temp_path}")
+                        
+                        # 使用PyQt5直接加载临时文件
+                        qt_pixmap = QPixmap(temp_path)
+                        print("图片转换成功")
+                        
+                        # 清理临时文件
+                        os.unlink(temp_path)
+                        
+                        self.preview_label.setPixmap(qt_pixmap.scaled(preview_width, preview_height, Qt.KeepAspectRatio, Qt.SmoothTransformation))
+                        print(f"设置预览图片成功")
+                    except Exception as qt_error:
+                        error_msg = f"转换图片到Qt格式时出错: {str(qt_error)}"
+                        print(error_msg)
+                        traceback.print_exc()
+                        self.preview_label.setText(error_msg)
+                except:
+                    error_msg = f"error"
+                    print(error_msg)
+            else:
+                self.preview_label.setText("请选择一张图片")
+        except Exception as e:
+            error_msg = f"更新预览时出错: {str(e)}"
+            print(error_msg)
+            traceback.print_exc()
+            self.preview_label.setText(error_msg)
     
     def applyTextWatermark(self, image):
-        draw = ImageDraw.Draw(image)
-        width, height = image.size
-        
-        # 设置字体
         try:
-            font = ImageFont.truetype(f"{self.watermark_font}.ttf", self.watermark_font_size)
-        except:
+            print(f"开始应用文本水印: '{self.watermark_text}', 字体: {self.watermark_font}, 大小: {self.watermark_font_size}")
+            draw = ImageDraw.Draw(image)
+            width, height = image.size
+            
+            # 设置字体 - 改进的字体加载逻辑，确保至少能加载一个字体
+            font = None
+            
+            # 1. 首先尝试直接使用字体名称（有些系统支持这种方式）
             try:
-                font = ImageFont.load_default()
-            except:
-                font = None
-        
-        # 获取文本尺寸
-        if font:
-            text_width, text_height = draw.textsize(self.watermark_text, font=font)
-        else:
-            text_width, text_height = 100, 30  # 默认尺寸
-        
-        # 应用旋转
-        if self.watermark_rotation != 0:
-            # 创建一个新的图像来放置旋转后的文本
-            text_image = Image.new('RGBA', (text_width + 20, text_height + 20), (0, 0, 0, 0))
-            text_draw = ImageDraw.Draw(text_image)
-            text_draw.text((10, 10), self.watermark_text, font=font, fill=self.watermark_color.getRgb()[:3] + (int(self.watermark_opacity * 2.55),))
-            text_image = text_image.rotate(self.watermark_rotation, expand=True)
+                font = ImageFont.truetype(self.watermark_font, self.watermark_font_size, encoding="utf-8")
+                print(f"成功加载字体: {self.watermark_font}")
+            except Exception as font_error:
+                print(f"无法直接加载字体 '{self.watermark_font}': {font_error}")
+                
+                # 2. 创建一个包含所有可能字体文件的列表
+                all_possible_fonts = []
+                
+                # 字体名称到文件名的映射（Windows系统常见中文字体）
+                font_mapping = {
+                    "SimHei": ["simhei.ttf", "simhei-bold.ttf"],
+                    "Microsoft YaHei": ["msyh.ttc", "msyh.ttf", "微软雅黑.ttf"],
+                    "SimSun": ["simsun.ttc", "simsun.ttf", "宋体.ttf"],
+                    "KaiTi": ["kaiti.ttc", "kaiti.ttf", "楷体.ttf"],
+                    "FangSong": ["fangsong.ttc", "仿宋.ttf"]
+                }
+                
+                # 添加指定字体的可能文件名
+                if self.watermark_font in font_mapping:
+                    all_possible_fonts.extend(font_mapping[self.watermark_font])
+                else:
+                    all_possible_fonts.extend([f"{self.watermark_font}.ttf", f"{self.watermark_font}.ttc"])
+                
+                # 添加所有常见中文字体文件（确保至少有一个字体可用）
+                for font_list in font_mapping.values():
+                    all_possible_fonts.extend(font_list)
+                
+                # 添加其他常见格式
+                all_possible_fonts.extend([
+                    f"{self.watermark_font.lower()}.ttf",
+                    f"{self.watermark_font.replace(' ', '')}.ttf",
+                    f"{self.watermark_font.replace(' ', '')}.ttc",
+                    "arial.ttf", "arial.ttc",  # 通用英文字体
+                    "simsun.ttc", "simhei.ttf", "msyh.ttc"  # 最常见的中文字体
+                ])
+                
+                # 去重，避免重复尝试
+                all_possible_fonts = list(set(all_possible_fonts))
+                
+                # 3. 尝试加载所有可能的字体
+                font_found = False
+                for font_file in all_possible_fonts:
+                    font_path = os.path.join(SYSTEM_FONTS_DIR, font_file)
+                    if os.path.exists(font_path):
+                        try:
+                            font = ImageFont.truetype(font_path, self.watermark_font_size, encoding="utf-8")
+                            font_found = True
+                            print(f"成功加载字体: {font_path}")
+                            break
+                        except Exception as e:
+                            print(f"尝试加载 {font_path} 失败: {e}")
+                            continue
+                
+                # 4. 如果仍然失败，使用PIL默认字体作为最后的后备方案
+                if font is None:
+                    try:
+                        font = ImageFont.load_default()
+                        print("使用PIL默认字体")
+                    except Exception as default_error:
+                        print(f"无法加载默认字体: {default_error}")
+                        # 即使失败，也要继续执行，让程序尝试使用其他方式绘制文本
             
-            # 计算放置位置
-            pos_x = max(0, min(self.watermark_position.x(), width - text_image.width))
-            pos_y = max(0, min(self.watermark_position.y(), height - text_image.height))
-            
-            # 粘贴旋转后的文本
-            image.paste(text_image, (pos_x, pos_y), text_image)
-        else:
-            # 计算放置位置
-            pos_x = max(0, min(self.watermark_position.x(), width - text_width))
-            pos_y = max(0, min(self.watermark_position.y(), height - text_height))
-            
-            # 绘制文本
+            # 获取文本尺寸
             if font:
-                draw.text((pos_x, pos_y), self.watermark_text, font=font, fill=self.watermark_color.getRgb()[:3] + (int(self.watermark_opacity * 2.55),))
+                # 使用textbbox替代textsize（PIL/Pillow 9.0+）
+                try:
+                    # 确保文本是utf-8编码的字符串
+                    watermark_text = str(self.watermark_text)
+                    # 尝试将文本编码为UTF-8然后再解码，确保字符正确处理
+                    try:
+                        watermark_text = watermark_text.encode('utf-8').decode('utf-8')
+                    except:
+                        pass
+                    bbox = draw.textbbox((0, 0), watermark_text, font=font)
+                    text_width = bbox[2] - bbox[0]  # right - left
+                    text_height = bbox[3] - bbox[1]  # bottom - top
+                    print(f"计算文本尺寸: {text_width}x{text_height}")
+                except Exception as text_size_error:
+                    print(f"计算文本尺寸时出错: {text_size_error}")
+                    traceback.print_exc()
+                    text_width, text_height = 100, 30  # 默认尺寸
+            else:
+                text_width, text_height = 100, 30  # 默认尺寸
+            
+            # 应用旋转
+            if self.watermark_rotation != 0:
+                try:
+                    # 创建一个新的图像来放置旋转后的文本
+                    text_image = Image.new('RGBA', (text_width + 20, text_height + 20), (0, 0, 0, 0))
+                    text_draw = ImageDraw.Draw(text_image)
+                    # 确保文本使用UTF-8编码
+                    watermark_text = str(self.watermark_text)
+                    try:
+                        watermark_text = watermark_text.encode('utf-8').decode('utf-8')
+                    except:
+                        pass
+                    text_draw.text((10, 10), watermark_text, font=font, fill=self.watermark_color.getRgb()[:3] + (int(self.watermark_opacity * 2.55),))
+                    text_image = text_image.rotate(self.watermark_rotation, expand=True)
+                    
+                    # 计算放置位置
+                    pos_x = max(0, min(self.watermark_position.x(), width - text_image.width))
+                    pos_y = max(0, min(self.watermark_position.y(), height - text_image.height))
+                    
+                    # 粘贴旋转后的文本
+                    image.paste(text_image, (pos_x, pos_y), text_image)
+                    print(f"应用旋转文本水印: {self.watermark_rotation}度, 位置: ({pos_x}, {pos_y})")
+                except Exception as rotation_error:
+                    print(f"应用旋转文本水印时出错: {rotation_error}")
+                    traceback.print_exc()
+            else:
+                try:
+                    # 计算放置位置
+                    pos_x = max(0, min(self.watermark_position.x(), width - text_width))
+                    pos_y = max(0, min(self.watermark_position.y(), height - text_height))
+                    
+                    # 绘制文本
+                    if font:
+                        # 确保文本使用UTF-8编码
+                        watermark_text = str(self.watermark_text)
+                        try:
+                            watermark_text = watermark_text.encode('utf-8').decode('utf-8')
+                        except:
+                            pass
+                        draw.text((pos_x, pos_y), watermark_text, font=font, fill=self.watermark_color.getRgb()[:3] + (int(self.watermark_opacity * 2.55),))
+                        print(f"应用文本水印: '{watermark_text}', 位置: ({pos_x}, {pos_y})")
+                except Exception as draw_error:
+                    print(f"绘制文本水印时出错: {draw_error}")
+                    traceback.print_exc()
+        except Exception as e:
+            print(f"应用文本水印过程中出现未预期错误: {str(e)}")
+            traceback.print_exc()
     
     def applyImageWatermark(self, image):
         try:
+            print(f"开始应用图片水印，水印路径: {self.watermark_image_path}")
+            
             # 加载水印图片
-            watermark = Image.open(self.watermark_image_path).convert("RGBA")
+            if not self.watermark_image_path:
+                print("水印图片路径为空，跳过应用水印")
+                return
+            
+            try:
+                watermark = Image.open(self.watermark_image_path).convert("RGBA")
+                print(f"成功加载水印图片: {self.watermark_image_path}, 尺寸: {watermark.size}")
+            except Exception as load_error:
+                print(f"加载水印图片失败: {load_error}")
+                import traceback
+                traceback.print_exc()
+                return
             
             # 调整水印大小
-            watermark = watermark.resize((self.watermark_image_size, self.watermark_image_size), Image.Resampling.LANCZOS)
+            try:
+                watermark = watermark.resize((self.watermark_image_size, self.watermark_image_size), Image.Resampling.LANCZOS)
+                print(f"调整水印大小: {self.watermark_image_size}x{self.watermark_image_size}")
+            except Exception as resize_error:
+                print(f"调整水印大小时出错: {resize_error}")
+                import traceback
+                traceback.print_exc()
+                return
             
             # 应用旋转
             if self.watermark_image_rotation != 0:
-                watermark = watermark.rotate(self.watermark_image_rotation, expand=True)
+                try:
+                    watermark = watermark.rotate(self.watermark_image_rotation, expand=True)
+                    print(f"应用旋转: {self.watermark_image_rotation}度")
+                except Exception as rotation_error:
+                    print(f"应用旋转时出错: {rotation_error}")
+                    import traceback
+                    traceback.print_exc()
+                    return
             
             # 调整透明度
-            r, g, b, a = watermark.split()
-            a = a.point(lambda x: int(x * self.watermark_image_opacity / 100))
-            watermark = Image.merge('RGBA', (r, g, b, a))
+            try:
+                r, g, b, a = watermark.split()
+                opacity_factor = self.watermark_image_opacity / 100
+                a = a.point(lambda x: int(x * opacity_factor))
+                watermark = Image.merge('RGBA', (r, g, b, a))
+                print(f"调整透明度: {self.watermark_image_opacity}%")
+            except Exception as opacity_error:
+                print(f"调整透明度时出错: {opacity_error}")
+                import traceback
+                traceback.print_exc()
+                return
             
             # 计算放置位置
-            width, height = image.size
-            wm_width, wm_height = watermark.size
-            pos_x = max(0, min(self.watermark_position.x(), width - wm_width))
-            pos_y = max(0, min(self.watermark_position.y(), height - wm_height))
+            try:
+                width, height = image.size
+                wm_width, wm_height = watermark.size
+                pos_x = max(0, min(self.watermark_position.x(), width - wm_width))
+                pos_y = max(0, min(self.watermark_position.y(), height - wm_height))
+                print(f"计算放置位置: ({pos_x}, {pos_y})")
+            except Exception as position_error:
+                print(f"计算放置位置时出错: {position_error}")
+                import traceback
+                traceback.print_exc()
+                return
             
             # 粘贴水印
-            image.paste(watermark, (pos_x, pos_y), watermark)
+            try:
+                image.paste(watermark, (pos_x, pos_y), watermark)
+                print("水印粘贴成功")
+            except Exception as paste_error:
+                print(f"粘贴水印时出错: {paste_error}")
+                import traceback
+                traceback.print_exc()
+                return
         except Exception as e:
-            print(f"应用图片水印失败: {str(e)}")
+            print(f"应用图片水印过程中出现未预期错误: {str(e)}")
+            import traceback
+            traceback.print_exc()
     
     # 水印拖拽功能
     def onPreviewMousePress(self, event):
@@ -661,14 +856,77 @@ class WatermarkApp(QMainWindow):
             # 根据行和列计算位置
             if self.tabs.currentIndex() == 0:  # 文本水印
                 # 估算文本尺寸
+                font = None
                 try:
-                    font = ImageFont.truetype(f"{self.watermark_font}.ttf", self.watermark_font_size)
+                    # 首先尝试直接使用字体名称（有些系统支持这种方式）
+                    font = ImageFont.truetype(self.watermark_font, self.watermark_font_size, encoding="utf-8")
+                except Exception as font_error:
+                    try:
+                        # 尝试在系统字体目录中查找
+                        font_mapping = {
+                            "SimHei": ["simhei.ttf", "simhei-bold.ttf"],
+                            "Microsoft YaHei": ["msyh.ttc", "msyh.ttf", "微软雅黑.ttf"],
+                            "SimSun": ["simsun.ttc", "simsun.ttf", "宋体.ttf"],
+                            "KaiTi": ["kaiti.ttc", "kaiti.ttf", "楷体.ttf"],
+                            "FangSong": ["fangsong.ttc", "仿宋.ttf"]
+                        }
+                        
+                        font_files = font_mapping.get(self.watermark_font, [f"{self.watermark_font}.ttf", f"{self.watermark_font}.ttc"])
+                        
+                        font_found = False
+                        for font_file in font_files:
+                            font_path = os.path.join(SYSTEM_FONTS_DIR, font_file)
+                            if os.path.exists(font_path):
+                                try:
+                                    font = ImageFont.truetype(font_path, self.watermark_font_size, encoding="utf-8")
+                                    font_found = True
+                                    break
+                                except Exception as e:
+                                    pass
+                        
+                        if not font_found:
+                            # 尝试其他常见字体文件名格式
+                            common_formats = [
+                                f"{self.watermark_font.lower()}.ttf",
+                                f"{self.watermark_font.replace(' ', '')}.ttf",
+                                f"{self.watermark_font.replace(' ', '')}.ttc"
+                            ]
+                            
+                            for fmt in common_formats:
+                                font_path = os.path.join(SYSTEM_FONTS_DIR, fmt)
+                                if os.path.exists(font_path):
+                                    try:
+                                        font = ImageFont.truetype(font_path, self.watermark_font_size, encoding="utf-8")
+                                        font_found = True
+                                        break
+                                    except Exception as e:
+                                        pass
+                    except Exception as sys_font_error:
+                        pass
+                    
+                    # 如果所有尝试都失败，使用默认字体
+                    if font is None:
+                        try:
+                            font = ImageFont.load_default()
+                        except Exception as default_error:
+                            font = None
+                
+                try:
                     dummy_draw = ImageDraw.Draw(image)
-                    text_width, text_height = dummy_draw.textsize(self.watermark_text, font=font)
-                except:
+                    # 使用textbbox替代textsize（PIL/Pillow 9.0+）
+                    # 确保文本是utf-8编码的字符串
+                    watermark_text = str(self.watermark_text)
+                    bbox = dummy_draw.textbbox((0, 0), watermark_text, font=font)
+                    text_width = bbox[2] - bbox[0]  # right - left
+                    text_height = bbox[3] - bbox[1]  # bottom - top
+                    print(f"在setWatermarkPosition中计算文本尺寸: {text_width}x{text_height}")
+                except Exception as e:
+                    print(f"在setWatermarkPosition中计算文本尺寸时出错: {e}")
+                    import traceback
+                    traceback.print_exc()
                     text_width, text_height = 100, 30  # 默认尺寸
                 
-                # 计算位置
+                # 计算文本水印位置
                 if row == 0:  # 上
                     y = 20
                 elif row == 1:  # 中
