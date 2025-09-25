@@ -7,13 +7,16 @@ from PyInstaller.__main__ import run as run_pyinstaller
 sys.stdout = open(sys.stdout.fileno(), mode='w', encoding='utf-8', buffering=1)
 
 def build_exe():
+    # 版本号定义
+    version = "1.0"
+    
     # 清理旧的构建文件
     for folder in ['build', 'dist', '__pycache__']:
         if os.path.exists(folder):
             shutil.rmtree(folder)
             print(f'清理文件夹: {folder}')
     
-    # 清理旧的.spec文件
+    # 清理旧的spec文件
     if os.path.exists('main.spec'):
         os.remove('main.spec')
         print('清理旧的spec文件')
@@ -23,7 +26,7 @@ def build_exe():
         'main.py',  # 主程序文件
         '--onefile',  # 生成单个可执行文件
         '--windowed',  # 不显示控制台窗口
-        '--name=watermark_app',  # 输出文件名
+        f'--name=watermark_app_v{version}',  # 输出文件名，包含版本号
         '--icon=icon.ico',  # 图标文件（如果有的话）
         '--add-data=requirements.txt;.',  # 包含依赖文件
         '--clean',  # 清理临时文件
@@ -43,16 +46,17 @@ def build_exe():
         run_pyinstaller(args)
         
         # 检查构建是否成功
-        if os.path.exists('dist/watermark_app.exe'):
-            print('\n构建成功！可执行文件位于: dist/watermark_app.exe')
+        exe_path = f'dist/watermark_app_v{version}.exe'
+        if os.path.exists(exe_path):
+            print(f'\n构建成功！可执行文件位于: {exe_path}')
             
             # 创建发布目录
             if not os.path.exists('release'):
                 os.makedirs('release')
             
             # 复制可执行文件到release目录
-            shutil.copy2('dist/watermark_app.exe', 'release/')
-            print('已将可执行文件复制到release目录')
+            shutil.copy2(exe_path, 'release/')
+            print(f'已将{exe_path}复制到release目录')
             
             # 复制README.md到release目录
             if os.path.exists('README.md'):
